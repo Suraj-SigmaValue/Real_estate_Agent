@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real Estate Intelligence Agent</title>
+    <meta name="description" content="AI-powered real estate valuation using ReAct reasoning across 4 databases and 18 tools.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="index.css">
+</head>
+<body>
+
+    <!-- Top Bar -->
+    <header id="topBar">
+        <div class="top-left">
+            <div class="brand">
+                <div class="brand-icon">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                </div>
+                <span class="brand-name">Valuation Agent</span>
+                <span class="brand-tag">v1.0</span>
+            </div>
+        </div>
+        <div class="top-right">
+            <div class="engine-badge">
+                <div class="pulse-dot"></div>
+                GPT-4o
+            </div>
+            <div class="db-badges">
+                <span class="db-chip">DB1</span><span class="db-chip">DB2</span><span class="db-chip">DB3</span><span class="db-chip">DB4</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Split Layout -->
+    <div class="workspace" id="workspace">
+
+        <!-- LEFT: Execution Trace -->
+        <div class="panel panel-left" id="panelLeft">
+            <div class="panel-header">
+                <div class="panel-title">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                    Execution Trace
+                </div>
+                <div class="panel-status" id="traceStatus">idle</div>
+            </div>
+            <div class="panel-body" id="tracePanel">
+                <div class="trace-empty" id="traceEmpty">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                    <p>Submit a query to see the agent's reasoning trace</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT: Report Output -->
+        <div class="panel panel-right" id="panelRight">
+            <div class="panel-header">
+                <div class="panel-title">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                    Analysis Report
+                </div>
+                <div class="panel-status" id="reportStatus">waiting</div>
+            </div>
+            <div class="panel-body" id="reportPanel">
+                <div class="report-empty" id="reportEmpty">
+                    <div class="empty-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                    </div>
+                    <h2>Property Intelligence</h2>
+                    <p>Ask any question about real estate properties, RERA compliance, valuations, or market trends.</p>
+                    <div class="example-queries">
+                        <button class="example-btn" onclick="setInput('What is the valuation of VTP Bellissimo?')">
+                            <span class="ex-icon">📊</span>
+                            <span><strong>Full Valuation</strong><br><small>VTP Bellissimo</small></span>
+                        </button>
+                        <button class="example-btn" onclick="setInput('Is Kolte Patil Life Republic RERA approved?')">
+                            <span class="ex-icon">🏛️</span>
+                            <span><strong>RERA Check</strong><br><small>Kolte Patil Life Republic</small></span>
+                        </button>
+                        <button class="example-btn" onclick="setInput('Compare rates in Hinjewadi vs Wakad')">
+                            <span class="ex-icon">⚖️</span>
+                            <span><strong>Compare Rates</strong><br><small>Hinjewadi vs Wakad</small></span>
+                        </button>
+                        <button class="example-btn" onclick="setInput('What schools and metros are near Godrej Nirvaan?')">
+                            <span class="ex-icon">📍</span>
+                            <span><strong>Infrastructure</strong><br><small>Godrej Nirvaan</small></span>
+                        </button>
+                    </div>
+                </div>
+                <div class="report-content hidden" id="reportContent"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Input Bar -->
+    <footer id="inputBar">
+        <form id="queryForm">
+            <div class="input-container">
+                <input type="text" id="queryInput" placeholder="Ask about any property, locality, or valuation..." autocomplete="off" required>
+                <button type="submit" id="submitBtn" aria-label="Send query">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                </button>
+            </div>
+            <p class="disclaimer">Agent queries 4 databases and may search the web. Always verify critical financial decisions.</p>
+        </form>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,439 @@
+# Real Estate Intelligence Agent — Complete Project Documentation
+
+> **Last Updated:** 31 March 2026  
+> **Status:** Backend + Frontend fully functional  
+> **Total Tools:** 18 (across 4 databases + web search + calculators)
+
+---
+
+## 1. What Is This Project?
+
+This is an **AI-powered Real Estate Valuation Agent**. Instead of a rigid pipeline where data flows in a fixed order, we built a **reasoning agent** that thinks like a human analyst.
+
+When you ask a question like *"What is the valuation of VTP Bellissimo?"*, the agent:
+1. **Plans** which databases and tools it needs
+2. **Executes** tool calls one by one (queries databases, runs calculations, searches the web)
+3. **Observes** the results from each tool
+4. **Synthesizes** everything into a clean markdown report
+
+This is called the **ReAct loop** (Reason → Act → Observe → Repeat).
+
+---
+
+## 2. Project Folder Structure
+
+```
+E:\Real estate valuation agent\
+│
+├── backend\
+│   ├── main.py                    ← FastAPI server (entry point)
+│   ├── agent\
+│   │   ├── __init__.py
+│   │   ├── .env                   ← Your OpenAI API key lives here
+│   │   └── react_agent.py         ← The brain — ReAct reasoning loop
+│   ├── database\
+│   │   ├── __init__.py
+│   │   ├── db.py                  ← SQLite connection setup
+│   │   ├── models.py              ← All 4 database table schemas
+│   │   └── seed_data.py           ← Script to fill DB with mock data
+│   └── tools\
+│       ├── __init__.py
+│       ├── db1_tools.py           ← 6 tools for Transaction data
+│       ├── db2_tools.py           ← 3 tools for RERA/Project data
+│       ├── db3_tools.py           ← 2 tools for Listing/Portal data
+│       ├── db4_tools.py           ← 1 tool for Amenity proximity
+│       ├── calculators.py         ← 3 pure math tools
+│       ├── search_tools.py        ← 2 GPT-powered web search tools
+│       └── db_read.py             ← Utility to view all DB data
+│
+├── frontend\
+│   ├── index.html                 ← Dashboard UI layout
+│   ├── index.css                  ← Premium dark mode styling
+│   └── app.js                     ← Handles streaming & rendering
+│
+├── real_estate.db                 ← SQLite database file (auto-created)
+├── requirements.txt               ← Python dependencies
+├── venv\                          ← Virtual environment
+├── RealEstate_Agent_Requirements.pdf
+└── DB1(Transaction DB)-Actual.pdf
+```
+
+---
+
+## 3. Database Architecture
+
+We use **SQLite** (a lightweight file-based database) via **SQLAlchemy** (a Python ORM). The database file is `real_estate.db` at the project root.
+
+### How the database is created
+
+1. **Schema Definition** → [models.py](file:///E:/Real%20estate%20valuation%20agent/backend/database/models.py) defines Python classes that map to SQL tables
+2. **Connection Setup** → [db.py](file:///E:/Real%20estate%20valuation%20agent/backend/database/db.py) creates the SQLite engine and session factory
+3. **Data Seeding** → [seed_data.py](file:///E:/Real%20estate%20valuation%20agent/backend/database/seed_data.py) populates the tables with realistic mock data
+
+When you run `seed_data.py`, it calls `init_db()` which executes `Base.metadata.create_all()` — this reads all the model classes and creates the matching SQL tables automatically.
+
+---
+
+### 3.1 DB1 — Transactions (IGR Data)
+
+**Table name:** `db1_transactions`  
+**Source:** Sub-Registrar Office (IGR) — actual property registration documents  
+**Rows seeded:** 75 (15 per project × 5 projects)
+
+| Column | Type | What It Stores |
+|---|---|---|
+| `project_id` | Integer | Internal project identifier |
+| `project_name` | String | Name of the project (e.g., "VTP Bellissimo") |
+| `city_name` | String | City (Pune, Thane, etc.) |
+| `micro_market` | String | Sub-area (Hinjewadi, Wakad, etc.) |
+| `agreement_price` | Float | Actual transaction price in ₹ |
+| `guideline_value` | Float | Government's assessed value in ₹ |
+| `net_carpet_area_sq_m` | Float | Carpet area in square meters |
+| `gross_carpet_area_sq_ft` | Integer | Carpet area in square feet |
+| `price_per_sq_ft_gross_carpet` | Integer | Rate per square foot |
+| `unit_configuration` | String | BHK type (1BHK, 2BHK, 3BHK, 4BHK) |
+| `transaction_date` | Date | When the deal was registered |
+| `stamp_duty_paid` | Float | Stamp duty amount paid |
+| `sale_type` | String | Primary (new) or Secondary (resale) |
+| `is_duplicate` | String | Whether this entry is a duplicate ("Yes"/"No") |
+| `project_latitude` / `project_longitude` | Float | GPS coordinates of the project |
+
+*...plus 50+ additional columns for seller/buyer info, bank details, property description, etc.*
+
+---
+
+### 3.2 DB2 — Projects (RERA Data)
+
+**Table name:** `db2_projects`  
+**Source:** MahaRERA portal — official project registrations  
+**Rows seeded:** 5 projects
+
+| Column | Type | What It Stores |
+|---|---|---|
+| `project_name` | String | Marketing name of the project |
+| `project_registration_id` | String | RERA registration number (e.g., P3900003) |
+| `organization_individual_name` | String | Developer company name |
+| `total_units` | Integer | Total apartments in the project |
+| `booked_units` | Integer | How many are sold |
+| `construction_status` | String | "Under Construction" or "Completed" |
+| `approval_status` | String | RERA approval status |
+| `encumbrance_status` | String | Legal title status ("Clear" = no disputes) |
+| `project_latitude` / `project_longitude` | Float | GPS coordinates |
+| `total_fsi` | Float | Floor Space Index |
+| `total_plot_area_sq_m` | Float | Total plot area |
+
+---
+
+### 3.3 DB3 — Listings (Portal Data)
+
+**Table name:** `db3_listings`  
+**Source:** MagicBricks, 99acres, Housing.com  
+**Rows seeded:** 25 (5 per project)
+
+| Column | Type | What It Stores |
+|---|---|---|
+| `project_name` | String | Project name |
+| `listing_price` | Integer | Asking price in ₹ |
+| `listing_type` | String | "sale" or "rent" |
+| `unit_configuration` | String | BHK type |
+| `super_area` | Float | Total saleable area in sqft |
+| `furnishing_status` | String | Furnished / Unfurnished |
+| `status` | String | Active / Inactive |
+| `data_source` | String | Which portal (MagicBricks, etc.) |
+
+---
+
+### 3.4 DB4 — Amenities (Infrastructure Points)
+
+**Table name:** `db4_amenities`  
+**Source:** Google Maps, municipal records  
+**Rows seeded:** 25 (5 amenity types × 5 project neighborhoods)
+
+| Column | Type | What It Stores |
+|---|---|---|
+| `amenity_name` | String | Name (e.g., "Hinjewadi Phase 1 Metro") |
+| `amenity_category` | String | Type: metro_station, hospital, college, it_park, mall |
+| `amenity_latitude` / `amenity_longitude` | Float | GPS coordinates |
+| `is_operational` | Boolean | Currently open or under construction |
+| `rating` | Float | User rating (3.5 to 5.0) |
+| `importance_score` | Float | Weight for location scoring (0.5 to 1.0) |
+
+---
+
+## 4. Mock Data — What We Seeded
+
+We created 5 real Pune/Thane projects with realistic data:
+
+| # | Project Name | City | Micro Market | Lat | Lng |
+|---|---|---|---|---|---|
+| 1 | VTP Bellissimo | Pune | Hinjewadi | 18.5913 | 73.7389 |
+| 2 | Godrej Nirvaan | Thane | Kalyan | 19.2307 | 73.0076 |
+| 3 | Kolte Patil Life Republic | Pune | Hinjewadi | 18.6186 | 73.7229 |
+| 4 | Puranik City Reserva | Pune | Wakad | 18.6675 | 73.7441 |
+| 5 | Jai Ganesh Vision | Pune | Akurdi | 18.6322 | 73.7847 |
+
+Each project gets: **15 transactions** (DB1), **1 RERA record** (DB2), **5 listings** (DB3), and **5 nearby amenities** (DB4).
+
+---
+
+## 5. All 18 Tools — Explained
+
+### 5.1 DB1 Tools (Transaction Database) — 6 tools
+
+**File:** [db1_tools.py](file:///E:/Real%20estate%20valuation%20agent/backend/tools/db1_tools.py)
+
+#### Tool 1: `db_get_project_info(project_name)`
+- **What it does:** Given a project name, returns the average transaction price, total number of transactions, and the GPS coordinates.
+- **Logic:** Runs a SQL `AVG()` and `COUNT()` query on `db1_transactions`, filtering out duplicates.
+- **Smart feature:** Uses `difflib.get_close_matches()` to auto-correct typos. If you type "VTP Bellesimo", it finds the closest match "VTP Bellissimo" in the database.
+
+#### Tool 2: `db_get_nearby_comparables(lat, lng, radius_km)`
+- **What it does:** Finds all projects within a given radius (default 3 km) of a GPS point.
+- **Logic:** First creates a bounding box using latitude/longitude degree approximation (1° ≈ 111 km). Then filters candidates from DB1. Finally, applies the exact **Haversine formula** in Python to calculate true distances and keeps only results within the radius.
+- **Returns:** List of nearby projects sorted by distance, each with average price per sqft.
+
+#### Tool 3: `db_price_per_sqm(project_name)`
+- **What it does:** Breaks down the price per square foot by BHK configuration.
+- **Logic:** SQL `GROUP BY unit_configuration` with `AVG()`, `MIN()`, `MAX()` on price_per_sq_ft.
+
+#### Tool 4: `db_guideline_value(project_name)`
+- **What it does:** Compares the government's guideline value against the actual market price.
+- **Logic:** Calculates `premium_pct = ((market - govt) / govt) × 100`. A 25% premium means the market is paying 25% more than the government thinks the property is worth.
+
+#### Tool 5: `db_time_series(location_or_project)`
+- **What it does:** Shows how prices have changed year-over-year.
+- **Logic:** SQL `GROUP BY year` with average price and transaction volume per year.
+
+#### Tool 6: `db_aggregate_query(group_by)`
+- **What it does:** Flexible analytics — top projects by volume, top micro-markets, etc.
+- **Logic:** Dynamic SQL `GROUP BY` on any column, ordered by transaction count descending, limited to top 10.
+
+---
+
+### 5.2 DB2 Tools (RERA/Project Database) — 3 tools
+
+**File:** [db2_tools.py](file:///E:/Real%20estate%20valuation%20agent/backend/tools/db2_tools.py)
+
+#### Tool 7: `db_project_rera_info(project_name)`
+- **What it does:** Returns the official RERA registration ID, approval status, encumbrance (legal dispute) status, and developer name.
+- **Logic:** Simple lookup query on `db2_projects` with fuzzy name matching.
+
+#### Tool 8: `db_inventory_status(project_name)`
+- **What it does:** Shows how many units are total, booked, and unsold.
+- **Logic:** `unsold = total_units - booked_units`. Also calculates `% sold = (booked / total) × 100`.
+
+#### Tool 9: `db_developer_portfolio(developer_name)`
+- **What it does:** Lists all projects by a given developer.
+- **Logic:** Filters `db2_projects` by `organization_individual_name` with fuzzy matching.
+
+---
+
+### 5.3 DB3 Tools (Listing/Portal Database) — 2 tools
+
+**File:** [db3_tools.py](file:///E:/Real%20estate%20valuation%20agent/backend/tools/db3_tools.py)
+
+#### Tool 10: `db_listing_prices(project_name)`
+- **What it does:** Returns current sale listing prices from portal data, including min/max/avg price and BHK-wise breakdown.
+- **Logic:** Filters `db3_listings` where `listing_type == 'sale'`, then aggregates prices by `unit_configuration`.
+
+#### Tool 11: `db_rental_listing(project_name)`
+- **What it does:** Returns rental listing data — monthly rent range (min/max/avg).
+- **Logic:** Same as above but filters for `listing_type == 'rent'`.
+
+---
+
+### 5.4 DB4 Tools (Amenity/Infrastructure Database) — 1 tool
+
+**File:** [db4_tools.py](file:///E:/Real%20estate%20valuation%20agent/backend/tools/db4_tools.py)
+
+#### Tool 12: `db_nearby_amenities(lat, lng, radius_km)`
+- **What it does:** Finds all infrastructure points (metros, hospitals, schools, IT parks, malls) within a radius.
+- **Logic:** Uses the same Haversine bounding-box + exact-distance method as `db_get_nearby_comparables`. Results are grouped by category and sorted by distance.
+
+---
+
+### 5.5 Calculator Tools (Pure Math) — 3 tools
+
+**File:** [calculators.py](file:///E:/Real%20estate%20valuation%20agent/backend/tools/calculators.py)
+
+#### Tool 13: `db_stamp_duty_calc(property_value)`
+- **What it does:** Calculates Maharashtra stamp duty charges.
+- **Logic:**
+  - Stamp duty = 5% of property value
+  - Metro cess = 1%
+  - Registration fee = 1% (capped at ₹30,000)
+  - Total = sum of all three
+
+#### Tool 14: `db_rental_yield(property_price, monthly_rent)`
+- **What it does:** Calculates gross rental yield percentage.
+- **Logic:** `gross_yield = (monthly_rent × 12) / property_price × 100`
+
+#### Tool 15: `db_location_score(lat, lng)`
+- **What it does:** Generates a weighted location score (0–100) based on nearby amenities.
+- **Logic:** Calls `db_nearby_amenities()` internally, then applies weights:
+  - Metro stations × 3 points each
+  - IT parks × 3 points each
+  - Schools × 2 points each
+  - Colleges × 2 points each
+  - Hospitals × 2 points each
+  - Final score = min(total × 5, 100)
+
+---
+
+### 5.6 Web Search Tools (GPT-4o Powered) — 2 tools
+
+**File:** [search_tools.py](file:///E:/Real%20estate%20valuation%20agent/backend/tools/search_tools.py)
+
+#### Tool 16: `web_search_listing(project_name, location, listing_type, bhk, property_type)`
+- **What it does:** Uses GPT-4o to generate realistic current listing price data for any property.
+- **Logic:** Sends a structured prompt to GPT-4o asking it to return JSON with price ranges, BHK breakdowns, and portal sources.
+
+#### Tool 17: `web_search_trends(location)`
+- **What it does:** Gets market sentiment, year-over-year price trends, infrastructure news.
+- **Logic:** Sends a prompt to GPT-4o asking for structured JSON with sentiment ("positive"/"negative"), YoY % change, and news summaries.
+
+---
+
+### 5.7 Synthesize Report Tool — 1 tool
+
+#### Tool 18: `synthesize_report(final_report_markdown)`
+- **What it does:** This is the **stop signal**. When the agent has gathered enough data, it calls this tool with a formatted markdown report, and the system streams it to the user.
+- **Logic:** Not a real function — handled inside the agent loop. When the agent calls this, the loop breaks and the report text is streamed word-by-word to the frontend.
+
+---
+
+## 6. The Agent Brain — ReAct Loop
+
+**File:** [react_agent.py](file:///E:/Real%20estate%20valuation%20agent/backend/agent/react_agent.py)
+
+### How it works (step by step):
+
+1. **User sends a question** → e.g., "What is the valuation of VTP Bellissimo?"
+2. **System prompt is loaded** → Tells GPT-4o it is a single-turn analytical agent with 18 tools
+3. **GPT-4o reasons** → Decides which tool to call first (e.g., `db_get_project_info`)
+4. **Tool executes** → Python runs the actual SQL query and returns JSON data
+5. **Result goes back to GPT-4o** → It reads the data and decides what to do next
+6. **Repeat** → GPT-4o may call 3-10 tools depending on the complexity
+7. **GPT-4o calls `synthesize_report`** → The loop stops and the report streams to the user
+
+### Safety measures:
+- **Max 15 iterations** — the loop never runs forever
+- **Graceful fallback** — if GPT-4o replies with plain text instead of calling a tool, we treat that text as the final report and stop immediately
+- **Error handling** — if any tool crashes, the error message is sent back to GPT-4o so it can adapt
+
+---
+
+## 7. The API Server
+
+**File:** [main.py](file:///E:/Real%20estate%20valuation%20agent/backend/main.py)  
+**Framework:** FastAPI  
+**Run command:** `venv\Scripts\python.exe -m uvicorn backend.main:app --reload`
+
+| Endpoint | Method | What It Does |
+|---|---|---|
+| `/` | GET | Welcome message |
+| `/health` | GET | Confirms the server is running and tools are loaded |
+| `/ask_stream?question=...` | GET | Streams the agent's execution trace + final report via SSE |
+| `/ui` | GET | Serves the frontend dashboard (static files) |
+
+### Server-Sent Events (SSE) — How Streaming Works
+
+Instead of waiting 15+ seconds for a single JSON response, we use **SSE** to push data to the browser in real-time:
+
+| Event Type | When It's Sent | What It Contains |
+|---|---|---|
+| `start` | Agent begins | "Initializing ReAct loop..." |
+| `trace` | Tool starts executing | "▶ [1] db_get_project_info({...})" |
+| `trace_update` | Tool finishes | " → ✅ 0.08s" |
+| `trace_finish` | All tools done | "✅ Synthesizing final report..." |
+| `report_chunk` | During report streaming | One word at a time |
+| `done` | Everything complete | Metrics (duration, tokens, cost) |
+
+---
+
+## 8. The Frontend Dashboard
+
+**Files:** [index.html](file:///E:/Real%20estate%20valuation%20agent/frontend/index.html), [index.css](file:///E:/Real%20estate%20valuation%20agent/frontend/index.css), [app.js](file:///E:/Real%20estate%20valuation%20agent/frontend/app.js)
+
+### Layout: Split-Pane Analytical Workspace
+
+| Section | Position | Purpose |
+|---|---|---|
+| **Top Bar** | Top | Brand logo, GPT-4o engine status badge, DB1-DB4 chips |
+| **Left Panel** | Left (420px) | Real-time execution trace — shows each tool call with ⏳→✓ icons, function names, arguments, and timing |
+| **Right Panel** | Right (flexible) | Final markdown report — streams with a blinking cursor ▋, supports tables, headings, lists, links |
+| **Bottom Bar** | Bottom | Input field with glassmorphic styling + 4 example query buttons on welcome screen |
+
+### Technologies used:
+- **HTML/CSS/JS** — No frameworks, pure vanilla for performance
+- **marked.js** (CDN) — Converts markdown text to formatted HTML
+- **EventSource API** — Native browser API for receiving SSE streams
+- **Inter + JetBrains Mono** (Google Fonts) — Modern typography
+
+---
+
+## 9. Intelligent Spelling Correction
+
+### The Problem
+If a user types "vtp bellesimo" but the database has "VTP Bellissimo", a normal SQL `LIKE` query returns zero results and the agent fails.
+
+### Our Solution
+Every tool that accepts a `project_name` runs this process **before** querying SQL:
+
+1. Fetch all distinct project names from the database
+2. Check if the user's input is a substring of any name (case-insensitive)
+3. If not, use Python's `difflib.get_close_matches()` with a low cutoff (0.4) to find the closest match
+4. Use the matched name in the SQL query
+
+This happens transparently — the user never sees an error, and the agent gets correct data.
+
+---
+
+## 10. How to Run Everything
+
+### First Time Setup
+```powershell
+cd "E:\Real estate valuation agent"
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### Seed the Database
+```powershell
+venv\Scripts\python.exe backend\database\seed_data.py
+```
+
+### Start the Server
+```powershell
+venv\Scripts\python.exe -m uvicorn backend.main:app --reload
+```
+
+### Open the Dashboard
+- Navigate to `http://127.0.0.1:8000/ui` in your browser
+- Or double-click `frontend\index.html`
+
+### View Raw Database Data
+```powershell
+venv\Scripts\python.exe backend\tools\db_read.py
+```
+
+---
+
+## 11. Current Status
+
+| Component | Status |
+|---|---|
+| Database schema (4 tables) | ✅ Complete |
+| Mock data seeding | ✅ Complete (5 projects, 75 txns, 25 listings, 25 amenities) |
+| DB1 tools (6 tools) | ✅ Complete with fuzzy matching |
+| DB2 tools (3 tools) | ✅ Complete with fuzzy matching |
+| DB3 tools (2 tools) | ✅ Complete with fuzzy matching |
+| DB4 tools (1 tool) | ✅ Complete with Haversine |
+| Calculator tools (3 tools) | ✅ Complete |
+| Web search tools (2 tools) | ✅ Complete |
+| ReAct agent loop | ✅ Complete with infinite-loop fix |
+| FastAPI streaming API | ✅ Complete (SSE) |
+| Frontend dashboard | ✅ Complete (split-pane) |
+| Spelling autocorrection | ✅ Complete (difflib) |
+| **Total tools registered** | **18** |
