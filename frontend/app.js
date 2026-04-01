@@ -19,6 +19,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const reportEmpty = document.getElementById('reportEmpty');
     const reportContent = document.getElementById('reportContent');
     const reportStatus = document.getElementById('reportStatus');
+    const rawDataModal = document.getElementById('rawDataModal');
+    const rawDataBackdrop = document.getElementById('rawDataBackdrop');
+    const rawDataCloseBtn = document.getElementById('rawDataCloseBtn');
+    const rawDataContent = document.getElementById('rawDataContent');
 
     let sse = null;
     let markdown = "";
@@ -54,6 +58,45 @@ document.addEventListener('DOMContentLoaded', () => {
         tracePanel.appendChild(step);
         tracePanel.scrollTop = tracePanel.scrollHeight;
         return step;
+    }
+
+    function closeRawDataModal() {
+        rawDataModal.classList.add('hidden');
+        rawDataModal.setAttribute('aria-hidden', 'true');
+        rawDataContent.textContent = '';
+    }
+
+    function openRawDataModal(content) {
+        rawDataContent.textContent = content || 'No raw filtered data available.';
+        rawDataModal.classList.remove('hidden');
+        rawDataModal.setAttribute('aria-hidden', 'false');
+    }
+
+    function renderReportMarkdown() {
+        reportContent.innerHTML = marked.parse(markdown) + '<span class="cursor-blink"></span>';
+
+        // Keep raw filtered data hidden in a click-to-open modal.
+        const headings = reportContent.querySelectorAll('h1, h2, h3, h4');
+        headings.forEach((heading) => {
+            const title = (heading.textContent || '').trim().toLowerCase();
+            if (title !== 'raw filtered data') return;
+
+            let sibling = heading.nextElementSibling;
+            while (sibling && sibling.tagName !== 'PRE') {
+                sibling = sibling.nextElementSibling;
+            }
+            if (!sibling) return;
+
+            const rawText = sibling.innerText || sibling.textContent || '';
+            sibling.remove();
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'raw-data-toggle';
+            btn.textContent = 'View Raw Filtered Data';
+            btn.addEventListener('click', () => openRawDataModal(rawText));
+            heading.insertAdjacentElement('afterend', btn);
+        });
     }
 
     queryForm.addEventListener('submit', (e) => {
@@ -125,7 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 case 'report_chunk':
                     markdown += data.content;
-                    reportContent.innerHTML = marked.parse(markdown) + '<span class="cursor-blink"></span>';
+                    renderReportMarkdown();
                     reportPanel.scrollTop = reportPanel.scrollHeight;
                     break;
 
@@ -164,6 +207,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const cursor = reportContent.querySelector('.cursor-blink');
         if (cursor) cursor.remove();
     }
+
+    rawDataBackdrop.addEventListener('click', closeRawDataModal);
+    rawDataCloseBtn.addEventListener('click', closeRawDataModal);
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !rawDataModal.classList.contains('hidden')) {
+            closeRawDataModal();
+        }
+    });
 
     function escapeHtml(str) {
         return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
