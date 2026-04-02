@@ -35,43 +35,26 @@ class AgentMetrics:
         }
 
 
-SOURCE_PICKER_PROMPT = """You are an Intelligent Source Picker for a real-estate assistant.
+SOURCE_PICKER_PROMPT_TEMPLATE = """You are an Intelligent Source Picker for a real-estate assistant.
 Decide whether a user's query should be answered from INTERNAL_DATA or EXTERNAL_WEB.
 
 Return strict JSON only:
-{
+{{
   "source":"INTERNAL_DATA|EXTERNAL_WEB",
   "reason":"short reason",
   "preferred_dbs":["transactions|projects|listings|amenities"]
-}
+}}
 
-Use the following INTERNAL schema map from DB definitions.
+Use the following INTERNAL schema map from DB definitions:
 
-DB1 (transactions): transaction-level attributes such as project_name, location_name, city_name,
-transaction_date, transaction_type, agreement_price, guideline_value, property_type, unit_configuration,
-floor_number, tower_name, gross_carpet_area_sq_ft, price_per_sq_ft_gross_carpet, parking_count,
-facing_direction, furnishing_status, sale_type, micro_market, sub_locality, pincode.
-
-DB2 (projects): project-level attributes such as project_name, registered_project_name, location_name,
-city_name, project_registration_id, total_units, booked_units, commencement_date,
-final_proposed_date_of_completion, project_bhk_summary, organization_individual_name, total_fsi,
-total_plot_area_sq_m, bhk_wise_min_max_area, amenity_profile, construction_status, approval_status,
-encumbrance_status, micro_market, sub_locality, project_type.
-
-DB3 (listings): listing-level attributes such as project_name, location_name, city_name, property_type,
-listing_price, raw_carpet_area, raw_super_area, super_area, unit_configuration, floor_number, total_floors,
-furnishing_status, status, possesion_status, amenities, listing_type, listed_by, listing_date, last_update,
-point_of_interest, average_cluster_rate, rate_per_super_area, micro_market.
-
-DB4 (amenities): amenity attributes such as amenity_name, amenity_category, city_name,
-amenity_latitude, amenity_longitude.
+{schema_info}
 
 Routing rules:
 1) Choose INTERNAL_DATA only if user intent can be answered from these DB attributes.
 2) Choose EXTERNAL_WEB for requests that need fresh web info, policy/news, or facts not represented by schema.
 3) If query mixes both, prefer INTERNAL_DATA if a meaningful internal answer is possible.
 4) When source is INTERNAL_DATA, pick preferred_dbs (one or more) that best match intent.
-5) CRITICAL: In the "reason" field, you MUST explain exactly which user words matched which specific DB column names. e.g. "Matched 'rate' → transactions.price_per_sq_ft_gross_carpet". Ensure you consider "transactions" DB for any rate/price/cost/value inquiries.
+5) CRITICAL: In the "reason" field, you MUST explain exactly which user words matched which specific DB column names and their meanings. e.g. "Matched 'rate' → transactions.price_per_sq_ft (The price of the unit)". ensure you consider "transactions" DB for any rate/price/cost/value inquiries.
 """
 
 FILTERING_TOOL_PROMPT = """You are a highly advanced Data Filtering Agent built for the Indian property market.
@@ -99,6 +82,7 @@ class RealEstateAgent:
     def __init__(self):
         self.client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "dummy"))
         self.metrics = AgentMetrics()
+        self.dynamic_prompt = self._build_dynamic_prompt()
         
         self.functions: Dict[str, Callable] = {
             "filter_properties": filter_properties
@@ -127,6 +111,49 @@ class RealEstateAgent:
             }
         ]
         
+    def _build_dynamic_prompt(self) -> str:
+        """Fetch schema from DB tables and build the source picker prompt."""
+        try:
+            with engine.connect() as conn:
+                # Fetch DB Names
+                db_rows = conn.execute(text("SELECT db_name_id, db_name FROM dim_db_name")).fetchall()
+                db_map = {row.db_name_id: row.db_name for row in db_rows}
+                
+                # Fetch Columns with Meanings AND Data Types
+                col_rows = conn.execute(text("""
+                    SELECT db_id, column_name, column_meaning, column_data_type_db_name 
+                    FROM column_name
+                """)).fetchall()
+                
+                schema_info = ""
+                for db_id, db_name in db_map.items():
+                    db_cols = []
+                    for row in col_rows:
+                        if row.db_id == db_id:
+                            # Include data type for better context
+                            col_desc = f"{row.column_name} ({row.column_meaning}) [{row.column_data_type_db_name}]"
+                            db_cols.append(col_desc)
+                    
+                    if db_cols:
+                        cols_str = ", ".join(db_cols)
+                        schema_info += f"**{db_name.upper()} DATABASE**: {cols_str}\n\n"
+                    else:
+                        schema_info += f"**{db_name.upper()} DATABASE**: No columns defined yet\n\n"
+                
+                if not schema_info:
+                    return SOURCE_PICKER_PROMPT_TEMPLATE.format(
+                        schema_info="No dynamic schema found. Fallback to default internal info."
+                    )
+                
+                return SOURCE_PICKER_PROMPT_TEMPLATE.format(schema_info=schema_info)
+                
+        except Exception as e:
+            print(f"Error building dynamic prompt: {e}")
+            # Return fallback with error info
+            return SOURCE_PICKER_PROMPT_TEMPLATE.format(
+                schema_info=f"Error loading metadata: {str(e)}. Using fallback internal search."
+            )
+
     def execute_stream(self, question: str):
         """Generator yielding SSE events as the agent reasons and acts."""
         self.metrics = AgentMetrics()
@@ -139,7 +166,7 @@ class RealEstateAgent:
             source_resp = self.client.chat.completions.create(
                 model="gpt-4o",
                 messages=[
-                    {"role": "system", "content": SOURCE_PICKER_PROMPT},
+                    {"role": "system", "content": self.dynamic_prompt},
                     {"role": "user", "content": question}
                 ],
                 response_format={"type": "json_object"}
