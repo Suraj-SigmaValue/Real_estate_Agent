@@ -34,25 +34,6 @@ class AgentMetrics:
             "cache_hits": self.cache_hits
         }
 
-SYSTEM_PROMPT = """You are a highly advanced Data Filtering Agent built for the Indian property market.
-
-## CORE IDENTITY
-You are a single-turn agent that receives a user query and calls the filter_properties tool to fetch data.
-
-## INSTRUCTIONS
-Extract ALL filtering criteria from the user's query and pass them to the tool simultaneously. Observe these strict definitions:
-1. "cities": Broad metropolitan areas (e.g., Pune, Mumbai, Bangalore, Hyderabad, Thane). ALWAYS normalize legacy city names to their modern equivalents before querying (e.g. normalize 'Bombay' to 'Mumbai', 'Poona' to 'Pune', 'Madras' to 'Chennai'). The database only contains modern names.
-2. "locations": Specific neighborhoods, suburbs, or micro-markets (e.g., Baner, Kiwale, Hinjewadi, Wakad, Koregaon Park).
-3. "projects": Names of real estate buildings or developments (e.g., VTP Bellissimo, Om Paradise).
-4. "property_types": Building types (e.g., flat, apartment, villa, commercial).
-
-Examples to follow:
-- User asks for "Baner and Kiwale of Pune for flat": Fill locations=["Baner", "Kiwale"], cities=["Pune"], property_types=["flat"].
-- User asks for "Om Paradise's flat transaction": Fill projects=["Om Paradise"], property_types=["flat"].
-- User asks for "give me amenity of bangalore and hyderabad": Fill cities=["Bangalore", "Hyderabad"].
-
-DO NOT CALL MULTIPLE TOOLS. Call the filter_properties tool ONCE with all extracted arrays and instantly stop.
-"""
 
 SOURCE_PICKER_PROMPT = """You are an Intelligent Source Picker for a real-estate assistant.
 Decide whether a user's query should be answered from INTERNAL_DATA or EXTERNAL_WEB.
@@ -93,6 +74,25 @@ Routing rules:
 5) CRITICAL: In the "reason" field, you MUST explain exactly which user words matched which specific DB column names. e.g. "Matched 'rate' → transactions.price_per_sq_ft_gross_carpet". Ensure you consider "transactions" DB for any rate/price/cost/value inquiries.
 """
 
+FILTERING_TOOL_PROMPT = """You are a highly advanced Data Filtering Agent built for the Indian property market.
+
+## CORE IDENTITY
+You are a single-turn agent that receives a user query and calls the filter_properties tool to fetch data.
+
+## INSTRUCTIONS
+Extract ALL filtering criteria from the user's query and pass them to the tool simultaneously. Observe these strict definitions:
+1. "cities": Broad metropolitan areas (e.g., Pune, Mumbai, Bangalore, Hyderabad, Thane). ALWAYS normalize legacy city names to their modern equivalents before querying (e.g. normalize 'Bombay' to 'Mumbai', 'Poona' to 'Pune', 'Madras' to 'Chennai'). The database only contains modern names.
+2. "locations": Specific neighborhoods, suburbs, or micro-markets (e.g., Baner, Kiwale, Hinjewadi, Wakad, Koregaon Park).
+3. "projects": Names of real estate buildings or developments (e.g., VTP Bellissimo, Om Paradise).
+4. "property_types": Standardized property type  (e.g., flat, Shop & Office).
+
+Examples to follow:
+- User asks for "Baner and Kiwale of Pune for flat": Fill locations=["Baner", "Kiwale"], cities=["Pune"], property_types=["flat"].
+- User asks for "Om Paradise's flat transaction": Fill projects=["Om Paradise"], property_types=["flat"].
+- User asks for "give me amenity of bangalore and hyderabad": Fill cities=["Bangalore", "Hyderabad"].
+
+DO NOT CALL MULTIPLE TOOLS. Call the filter_properties tool ONCE with all extracted arrays and instantly stop.
+"""
 
 
 class RealEstateAgent:
@@ -180,7 +180,7 @@ class RealEstateAgent:
             return
 
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": FILTERING_TOOL_PROMPT},
             {"role": "user", "content": question}
         ]
         
