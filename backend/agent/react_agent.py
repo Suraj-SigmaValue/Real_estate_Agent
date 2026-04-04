@@ -121,7 +121,7 @@ class RealEstateAgent:
                 
                 # Fetch Columns with Meanings AND Data Types
                 col_rows = conn.execute(text("""
-                    SELECT db_id, column_name, column_meaning, column_data_type_db_name 
+                    SELECT db_name_id, column_name, column_meaning, column_data_type, db_name 
                     FROM column_name
                 """)).fetchall()
                 
@@ -129,9 +129,9 @@ class RealEstateAgent:
                 for db_id, db_name in db_map.items():
                     db_cols = []
                     for row in col_rows:
-                        if row.db_id == db_id:
+                        if row.db_name_id == db_id:
                             # Include data type for better context
-                            col_desc = f"{row.column_name} ({row.column_meaning}) [{row.column_data_type_db_name}]"
+                            col_desc = f"{row.column_name} ({row.column_meaning}) [{row.column_data_type}]"
                             db_cols.append(col_desc)
                     
                     if db_cols:
